@@ -929,7 +929,7 @@ function ripping(dt,head){
 let inLair=p=>p.x<-100&&p.z<-100;
 const DHP=600;
 let dragonGen=0,myDmg=0,dragonDead=false,deadTime=0,dClock=0,weapon='',php=100,hurtAt=0,shotAt=0,swingAt=0,gateShut=true;
-box(-134.5,8,-100,31,16,1,0x3a2f36);box(-110.5,8,-100,21,16,1,0x3a2f36);box(-100,8,-125,1,16,50,0x3a2f36);
+box(-139.5,8,-100,21,16,1,0x3a2f36);box(-110.5,8,-100,21,16,1,0x3a2f36);box(-100,8,-125,1,16,50,0x3a2f36);
 box(-125,13,-100,8,6,1,0x3a2f36);
 const lairSign=sign(7,1.1);lairSign.position.set(-125,8.5,-99.4);lairSign.say("DRAGON'S LAIR",'#7a0f0f');scene.add(lairSign);
 const pillars=[[-117,-117],[-117,-134],[-134,-117],[-121,-108]].map(([x,z])=>box(x,3,z,2.5,6,2.5,0x4a3b42));
@@ -1134,6 +1134,28 @@ function lavaFx(dt){
   for(const p of smoke){p.t=(p.t+dt*.08)%1;p.m.position.set(VX+p.t*14,48+p.t*34,VZ+p.t*6);p.m.scale.setScalar(4+p.t*10)}
 }
 
+// ---------- bunker door ----------
+const door=box(-125,5,-100,8,10,1,0x56606b);let doorOpen=0,doorShut=true;
+for(let i=-3;i<=3;i++){const m=new THREE.Mesh(new THREE.BoxGeometry(.55,.5,.1),mat(i%2?0x1b1b1b:0xf2c200));m.position.set(i*1.1,-3.6,.55);door.m.add(m)}
+for(const y of[-2,0,2]){const m=new THREE.Mesh(new THREE.BoxGeometry(7.4,.18,.1),mat(0x343b44));m.position.set(0,y,.55);door.m.add(m)}
+const buttonsAt=[[-130.2,-99.25],[-130.2,-100.75]].map(([x,z])=>{
+  const plate=new THREE.Mesh(new THREE.BoxGeometry(.7,.7,.12),mat(0x22252a));plate.position.set(x,1.2,z);scene.add(plate);
+  const knob=new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),new THREE.MeshBasicMaterial({color:0xff2020}));knob.position.set(x,1.2,z+(z>-100?.1:-.1));scene.add(knob);
+  return knob;
+});
+const doorSign=sign(1.8,.35);doorSign.position.set(-130.6,2,-99.2);doorSign.say('PRESS TO OPEN','#7a0f0f');scene.add(doorSign);
+function bunker(dt,head){
+  if(doorOpen<=0&&buttonsAt.some(k=>hands.some(h=>h.pos.distanceTo(k.position)<.6))){doorOpen=15;scream()}
+  if(doorOpen>0){
+    doorOpen-=dt;
+    if(Math.abs(head.x+125)<6&&Math.abs(head.z+100)<4)doorOpen=Math.max(doorOpen,2); // never close on a player
+  }
+  const shut=doorOpen<=0;
+  if(shut!==doorShut){doorShut=shut;if(shut)solids.push(door);else solids.splice(solids.indexOf(door),1)}
+  door.m.position.y=THREE.MathUtils.clamp(door.m.position.y+(shut?-6:6)*dt,5,14.5);
+  buttonsAt.forEach(k=>k.material.color.set(shut?0xff2020:0x20ff50));
+}
+
 function frameLoop(time,frame){
   const dt=Math.min((time-last)/1000||0,.033);last=time;
   const pose=frame&&frame.getViewerPose(renderer.xr.getReferenceSpace());
@@ -1321,7 +1343,7 @@ function frameLoop(time,frame){
   online(time,head,Math.atan2(-f.x,-f.z));
   btm(dt);ripping(dt,head);
   if(!(dying>0))bots.forEach(b=>stride(b,dt));others.forEach(o=>stride(o.body,dt));
-  updateGore(dt);mine(dt,head);dragonFight(dt,head,time);lavaFx(dt);
+  updateGore(dt);mine(dt,head);dragonFight(dt,head,time);lavaFx(dt);bunker(dt,head);
 
   hud.say(over||(mode==='lobby'?(tap>0?btmText:'Touch a sign with your hand'):
     mode==='monster'?btmText:
