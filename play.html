@@ -97,7 +97,7 @@ const farSpots=[];
   const put=(b,x,y,z,w,h,dp)=>{d.position.set(x,y,z);d.scale.set(w,h,dp);d.updateMatrix();b.setMatrixAt(b.count++,d.matrix);solids.push({min:V(x-w/2,y-h/2,z-dp/2),max:V(x+w/2,y+h/2,z+dp/2)})};
   for(let i=0;i<130;i++){
     let x=rnd(-142,142),z=rnd(-142,142);if(Math.abs(x)<76&&Math.abs(z)<76)x=(x<0?-1:1)*rnd(80,142);
-    const h=rnd(5,12),type=i%3;
+    const h=rnd(5,12),type=i%3;if(x<-92&&z<-92)continue;
     if(type===0){put(wood,x,h/2,z,1.4,h,1.4);put(leaf,x,h,z,5,1,5)}
     else put(type===1?stone:ruin,x,h/4,z,rnd(2,5),h/2,rnd(2,5));
     if(i%4===0)farSpots.push(V(x,(type?h/2:h+.5)+.45,z));
@@ -379,10 +379,10 @@ for(let i=0;i<12;i++){
   const t=8+i%3,m=new THREE.Mesh(new THREE.OctahedronGeometry(.45),new THREE.MeshBasicMaterial({color:kinds[t][1]}));scene.add(m);
   ores.push({m,tier:t+1,home:V(-26.6+(i%6)*8.8,.7,i<6?-28:-36),v:V()});
 }
-for(let i=0;i<6;i++){
+[[-148,-148],[-145,-148],[-148,-145],[-142.5,-148]].forEach(([x,z],i)=>{
   const t=11+i%2,m=new THREE.Mesh(new THREE.IcosahedronGeometry(.48),new THREE.MeshBasicMaterial({color:kinds[t][1]}));scene.add(m);
-  ores.push({m,tier:t+1,home:V(-26.6+i*8.8,.7,-32),v:V()});
-}
+  ores.push({m,tier:t+1,home:V(x,.7,z),v:V(),secret:true});
+});
 // backpacks
 const packs=[{name:'Small bag',cost:5000,cap:20,color:0x8a5a32},{name:'Big bag',cost:15000,cap:50,color:0x2b62c9},{name:'Giant bag',cost:20000,cap:70,color:0x8b2cff}];
 const bagStalls=packs.map((p,i)=>{
@@ -450,7 +450,7 @@ function mine(dt,head){
       const got=ores.find(o=>o.loose&&!o.holder&&!o.back&&o.m.position.distanceTo(h.pos)<.45)||null;
       if(got&&save.load<room()){
         save.load++;save.loadValue+=kinds[got.tier-1][2];store();tell(`Bag ${save.load}/${room()} (${kinds[got.tier-1][0]})`);
-        got.back=15;got.loose=false;got.m.visible=false;
+        got.back=got.secret?1e9:15;if(got.secret)got.taken=dragonGen;got.loose=false;got.m.visible=false;
       }else if(got){h.held=got;got.holder=h}
     }
     if(h.held){
@@ -492,7 +492,7 @@ function mine(dt,head){
     const p=o.m.position;
     if(p.y<1.8&&gens.some(g=>Math.hypot(p.x-g.position.x,p.z-g.position.z)<.85)){
       const k=kinds[o.tier-1];const pay=Math.round(k[2]*(picks[save.pick-1].mult||1));save.coins+=pay;save.xp+=pay*2;store();
-      tell(`+${pay} coins (${k[0]})`);o.back=15;o.loose=false;o.m.visible=false;
+      tell(`+${pay} coins (${k[0]})`);o.back=o.secret?1e9:15;if(o.secret)o.taken=dragonGen;o.loose=false;o.m.visible=false;
     }
   }
 }
@@ -607,7 +607,8 @@ function online(time,head,yawQ){
       const u=b.userData,h=held&&held.obj===b&&hands.find(h=>h.pull);
       return{i:u.i,t:u.touch,p:b.position.toArray(),q:b.quaternion.toArray(),r:u.ripped,gone:u.gone>0,s:h?[h.pull.userData.name,h.pos.toArray()]:null};
     }):null;
-    const msg={id:peer.id,hq:headQ,voteMap,count:isHost()?count:null,dum,torn,life:myLife,since,busy:!!over,mon:mode==='regular'&&bots[0]&&!over?[bots[0].position.x,bots[0].position.z,bots[0].rotation.y,bots[0].userData.wait]:null,mined,pick:save.pick,pq:rh?rh.grip.getWorldQuaternion(new THREE.Quaternion()).toArray():null,lost:myLost,grab:held&&held.id?{id:held.id,at:held.hand.pos.toArray()}:null,vote,out,round:isHost()?hostRound:null,lash:lash>0,ram:form==='wendigo'&&boost>0,name:set.name,color:set.color,form,mode,h:head.toArray(),l:hands[0].pos.toArray(),r:hands[1].pos.toArray(),yaw:yawQ};
+    const drg=mode==='regular'?{gen:dragonGen,dmg:myDmg,dead:dragonDead,at:[dragon.position.x,dragon.position.z,dragon.rotation.y,dClock]}:null;
+    const msg={id:peer.id,drg,hq:headQ,voteMap,count:isHost()?count:null,dum,torn,life:myLife,since,busy:!!over,mon:mode==='regular'&&bots[0]&&!over?[bots[0].position.x,bots[0].position.z,bots[0].rotation.y,bots[0].userData.wait]:null,mined,pick:save.pick,pq:rh?rh.grip.getWorldQuaternion(new THREE.Quaternion()).toArray():null,lost:myLost,grab:held&&held.id?{id:held.id,at:held.hand.pos.toArray()}:null,vote,out,round:isHost()?hostRound:null,lash:lash>0,ram:form==='wendigo'&&boost>0,name:set.name,color:set.color,form,mode,h:head.toArray(),l:hands[0].pos.toArray(),r:hands[1].pos.toArray(),yaw:yawQ};
     conns.forEach(c=>{if(c.open)c.send(msg)});
   }
   for(const[id,o]of others){
@@ -924,6 +925,215 @@ function ripping(dt,head){
   for(const h of hands){const src=h.grip.userData.src;h.gone=!!src&&myLost.includes(src.handedness==='left'?'armL':'armR');h.mesh.visible=!h.gone}
 }
 
+// ---------- the dragon's lair (far left corner) ----------
+let inLair=p=>p.x<-100&&p.z<-100;
+const DHP=600;
+let dragonGen=0,myDmg=0,dragonDead=false,deadTime=0,dClock=0,weapon='',php=100,hurtAt=0,shotAt=0,swingAt=0,gateShut=true;
+box(-134.5,8,-100,31,16,1,0x3a2f36);box(-110.5,8,-100,21,16,1,0x3a2f36);box(-100,8,-125,1,16,50,0x3a2f36);
+box(-125,13,-100,8,6,1,0x3a2f36);
+const lairSign=sign(7,1.1);lairSign.position.set(-125,8.5,-99.4);lairSign.say("DRAGON'S LAIR",'#7a0f0f');scene.add(lairSign);
+const pillars=[[-117,-117],[-117,-134],[-134,-117],[-121,-108]].map(([x,z])=>box(x,3,z,2.5,6,2.5,0x4a3b42));
+// vault: roofed, one gate
+box(-147.75,2.75,-140,3.5,5.5,1,0x2b2228);box(-141.25,2.75,-140,3.5,5.5,1,0x2b2228);box(-140,2.75,-144.75,1,5.5,10.5,0x2b2228);box(-144.75,5.8,-144.75,10.5,.6,10.5,0x2b2228);
+const gate=box(-144.5,2.75,-140,3,5.5,1,0x8a1c1c);
+const vaultSign=sign(3,.6);vaultSign.position.set(-144.5,4.2,-139.4);scene.add(vaultSign);
+// the dragon
+const dragon=new THREE.Group();scene.add(dragon);
+const dBits={};
+{
+  const hide=mat(0x8c1f1f),belly=mat(0xd9a05b),horn=mat(0xeee4c8),wing=new THREE.MeshLambertMaterial({color:0x5a0f16,side:THREE.DoubleSide});
+  const ball=new THREE.SphereGeometry(1,16,12),spike=new THREE.ConeGeometry(.22,.9,6),cube=new THREE.BoxGeometry(1,1,1);
+  const add=(p,geo,m,x,y,z,sx=1,sy=sx,sz=sx)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);p.add(o);return o};
+  add(dragon,ball,hide,0,2.6,0,1.5,1.4,2.4);add(dragon,ball,belly,0,2.2,.4,1.2,1,1.9);
+  for(let i=0;i<4;i++)add(dragon,ball,hide,0,3+i*.45,1.9+i*.45,.65);
+  const head=new THREE.Group();head.position.set(0,4.9,3.9);dragon.add(head);dBits.head=head;
+  add(head,ball,hide,0,0,0,.8,.7,.9);add(head,cube,hide,0,0,.95,.8,.4,1.1);
+  const jaw=new THREE.Group();jaw.position.set(0,-.3,.3);head.add(jaw);add(jaw,cube,hide,0,-.1,.65,.7,.2,1.2);dBits.jaw=jaw;
+  dBits.glow=add(head,ball,new THREE.MeshBasicMaterial({color:0xff7a00,fog:false}),0,-.3,1,.3);
+  for(const d of[-1,1]){
+    add(head,ball,new THREE.MeshBasicMaterial({color:0xffe000,fog:false}),d*.45,.2,.65,.16);
+    add(head,spike,horn,d*.4,.8,-.3).rotation.x=-.8;
+    for(let i=0;i<4;i++)add(head,spike,horn,d*.3,-.25,.6+i*.27,.25).rotation.x=Math.PI;
+    for(const z of[-1.3,1.3]){add(dragon,cube,hide,d*1.2,1,z,.6,2,.7);add(dragon,cube,hide,d*1.2,.15,z+.3,.8,.3,1.2)}
+    const w=new THREE.Group();w.position.set(d*1.1,3.6,0);dragon.add(w);
+    const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(d*4.8,1.2);shape.lineTo(d*3.8,-.9);shape.lineTo(d*2.8,-.3);shape.lineTo(d*1.9,-1.8);shape.lineTo(d*1,-1);shape.lineTo(0,-1.6);
+    const skin=new THREE.Mesh(new THREE.ShapeGeometry(shape),wing);skin.rotation.x=1.2;w.add(skin);
+    (dBits.wings=dBits.wings||[]).push(w);
+  }
+  for(let i=0;i<9;i++){add(dragon,ball,hide,0,2.3-i*.19,-2.2-i*.55,.75-i*.07);add(dragon,spike,horn,0,3.6-i*.22,-.8-i*.65,.6)}
+}
+const home=V(-128,0,-128);dragon.position.copy(home);
+// weapons on stands in front of the lair
+const gunMetal=mat(0x3a3f46),wood=mat(0x6b4426);
+const piece=(g,geo,m,x,y,z,rx=0)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.x=rx;g.add(o);return o};
+function makeWeapon(k){
+  const g=new THREE.Group(),b=(w,h,d,m,y,z)=>piece(g,new THREE.BoxGeometry(w,h,d),m,0,y,z),tube=(r,l,m,y,z)=>piece(g,new THREE.CylinderGeometry(r,r,l,10),m,0,y,z,Math.PI/2);
+  if(k==='flame'){tube(.045,.5,gunMetal,0,-.25);tube(.07,.08,mat(0xc22f3d),0,-.5);tube(.08,.26,mat(0xc22f3d),-.11,-.1);b(.04,.14,.05,wood,-.08,.03);piece(g,new THREE.SphereGeometry(.025,8,6),new THREE.MeshBasicMaterial({color:0x40b0ff}),0,0,-.56)}
+  if(k==='flint'){tube(.028,.42,gunMetal,.02,-.27);b(.06,.07,.24,wood,-.01,-.08);piece(g,new THREE.BoxGeometry(.055,.18,.07),wood,0,-.1,.05,.45);b(.02,.07,.03,mat(0xd4af37),.07,-.04);tube(.034,.04,mat(0xd4af37),.02,-.48)}
+  if(k==='sword'){b(.035,.035,.18,wood,0,.02);b(.04,.26,.04,mat(0xd4af37),0,-.09);b(.02,.09,.7,new THREE.MeshBasicMaterial({color:0xff7b00}),0,-.46);b(.024,.04,.62,new THREE.MeshBasicMaterial({color:0xffe34d}),0,-.45);piece(g,new THREE.ConeGeometry(.045,.16,4),new THREE.MeshBasicMaterial({color:0xff7b00}),0,0,-.88,-Math.PI/2)}
+  return g;
+}
+const armory=[['flame','Flamethrower'],['flint','Flintlock'],['sword','Fire Sword']].map(([k,label],i)=>{
+  const x=-119+i*2,z=-97;box(x,.35,z,.9,.7,.9,0x3a2f36);
+  const m=makeWeapon(k);m.scale.setScalar(1.6);m.position.set(x,1.05,z);m.rotation.y=Math.PI/2;scene.add(m);
+  const t=sign(1.5,.32);t.position.set(x,1.65,z);t.say(label,'#7a0f0f');scene.add(t);
+  const hand=makeWeapon(k);hand.visible=false;scene.add(hand);return{k,label,m,t,x,z,hand};
+});
+const aim=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,1,6),new THREE.MeshBasicMaterial({color:0xffdd66}));aim.visible=false;scene.add(aim);
+const sparks=Array.from({length:90},()=>{const m=new THREE.Mesh(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color:0xff7b00,transparent:true,opacity:.85,fog:false}));m.visible=false;scene.add(m);return{m,v:V(),life:0,size:.1}});
+let sparkAt=0;
+function fire(from,dir,speed,size,n){
+  for(let i=0;i<n;i++){
+    const p=sparks[sparkAt++%sparks.length];p.life=.55;p.size=size;p.m.visible=true;p.m.position.copy(from);
+    p.v.copy(dir).multiplyScalar(speed).add(V(Math.random()-.5,Math.random()-.5,Math.random()-.5).multiplyScalar(speed*.3));
+    p.m.material.color.setHex([0xff3b00,0xff8c00,0xffd000][i%3]);
+  }
+}
+const inBlock=(p,s)=>p.x>s.min.x&&p.x<s.max.x&&p.y>s.min.y&&p.y<s.max.y&&p.z>s.min.z&&p.z<s.max.z;
+const covered=(a,b)=>[.2,.35,.5,.65,.8,.92].some(k=>{const p=a.clone().lerp(b,k);return pillars.some(s=>inBlock(p,s))});
+function setGate(shut){
+  if(shut===gateShut)return;gateShut=shut;gate.m.visible=shut;
+  if(shut)solids.push(gate);else solids.splice(solids.indexOf(gate),1);
+}
+function newDragon(n){
+  dragonGen=n;myDmg=0;dragonDead=false;deadTime=0;dClock=0;dragon.position.copy(home);
+  ores.forEach(o=>{if(o.secret&&o.taken!==n)resetOre(o)});
+}
+function dragonFight(dt,head,time){
+  const on=mode==='regular';
+  dragon.visible=on&&!dragonDead;aim.visible=false;
+  armory.forEach(a=>{a.m.visible=a.t.visible=on;a.hand.visible=false});
+  for(const p of sparks){
+    if(p.life<=0)continue;p.life-=dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(p.size*(1.6-p.life*2));
+    if(p.life<=0)p.m.visible=false;
+  }
+  if(!on){weapon='';php=100;return}
+  // share one dragon with everyone on the code
+  const friends=[...others].filter(([id,o])=>o.d.mode==='regular'&&o.d.drg&&Number.isFinite(o.d.drg.gen));
+  const newest=Math.max(dragonGen,...friends.map(f=>f[1].d.drg.gen));
+  if(newest>dragonGen)newDragon(newest);
+  const same=friends.filter(f=>f[1].d.drg.gen===dragonGen);
+  const total=myDmg+same.reduce((n,f)=>n+(Number(f[1].d.drg.dmg)||0),0);
+  if(!dragonDead&&(total>=DHP||same.some(f=>f[1].d.drg.dead))){
+    dragonDead=true;deadTime=0;splat(dragon.position.clone().add(V(0,3,0)));splat(dragon.position.clone().add(V(1,2,1)));scream();
+  }
+  if(dragonDead&&(deadTime+=dt)>180)newDragon(dragonGen+1);
+  setGate(!dragonDead);
+  vaultSign.say(dragonDead?'VAULT OPEN':'LOCKED: slay the dragon',dragonDead?'#1f6b3a':'#7a0f0f');
+  ores.forEach(o=>{if(o.secret&&o.taken===dragonGen){o.back=1e9;o.m.visible=false}});
+  const here=inLair(head);
+  if(!dragonDead){
+    // whoever has been in Regular longest moves it
+    const me=peer&&peer.id,lead=same.filter(([id,o])=>o.d.since<since||o.d.since===since&&id<me).sort((a,b)=>a[1].d.since-b[1].d.since)[0];
+    const m=lead&&lead[1].d.drg.at;
+    if(Array.isArray(m)&&m.every(Number.isFinite)){
+      dragon.position.x+=(m[0]-dragon.position.x)*.25;dragon.position.z+=(m[1]-dragon.position.z)*.25;dragon.rotation.y=m[2];dClock=m[3];
+    }else{
+      const prey=[head,...same.map(f=>V().fromArray(f[1].d.h))].filter(p=>inLair(p)).sort((a,b)=>a.distanceTo(dragon.position)-b.distanceTo(dragon.position))[0];
+      if(prey){
+        dClock+=dt;
+        const go=V(prey.x-dragon.position.x,0,prey.z-dragon.position.z),far=go.length();go.normalize();
+        dragon.rotation.y=Math.atan2(go.x,go.z);
+        if(far>7)dragon.position.addScaledVector(go,2.6*dt);
+        dragon.position.x=THREE.MathUtils.clamp(dragon.position.x,-134,-107);dragon.position.z=THREE.MathUtils.clamp(dragon.position.z,-134,-107);
+      }
+    }
+    const phase=dClock%6,warn=phase>3.4&&phase<4.4,breathing=phase>=4.4;
+    dBits.wings.forEach((w,i)=>w.rotation.z=(i?1:-1)*Math.sin(time/(warn?90:300))*.35);
+    dBits.jaw.rotation.x=breathing?.7:warn?.35:.1;
+    dBits.glow.visible=warn||breathing;dBits.glow.scale.setScalar(warn?.2+(phase-3.4)*.35:.45);
+    dragon.updateMatrixWorld(true);
+    const mouth=dBits.head.localToWorld(V(0,-.3,1.6)),ahead=V(Math.sin(dragon.rotation.y),0,Math.cos(dragon.rotation.y));
+    if(breathing){
+      const dir=ahead.clone().setY(-.33).normalize();fire(mouth,dir,17,.3,3);
+      const to=head.clone().sub(mouth),far=to.length();
+      if(here&&far<14&&to.normalize().dot(dir)>.83&&!covered(mouth,head)){php-=38*dt;hurtAt=time}
+    }
+    if(here&&time-hurtAt>900&&head.distanceTo(mouth)<2.6){php-=34;hurtAt=time;scream()}
+  }
+  if(time-hurtAt>5000)php=Math.min(100,php+15*dt);
+  if(here&&time-hurtAt<200)corrupt(.7,time);
+  if(php<=0){php=100;weapon='';goTo(-125,-94);tell('The dragon roasted you!')}
+  // weapons
+  const parts=[[dBits.head.getWorldPosition(V()),1.5],[dragon.position.clone().add(V(0,2.6,0)),2.2]];
+  const hurt=n=>{myDmg+=n};
+  for(const h of hands){
+    const src=h.grip.userData.src;if(!src||src.handedness!=='right')continue;
+    for(const a of armory)if(a.k!==weapon&&h.pos.distanceTo(V(a.x,1.05,a.z))<.55){weapon=a.k;tell(`${a.label}! ${a.k==='sword'?'Swing it':'Use the trigger'}`)}
+    const a=armory.find(a=>a.k===weapon);
+    if(!a||dragonDead||!(here||h.pos.z>-101&&h.pos.z<-90&&h.pos.x<-108&&h.pos.x>-136))continue;
+    pickaxe.visible=false;a.hand.visible=true;a.hand.position.copy(h.pos);h.grip.getWorldQuaternion(a.hand.quaternion);
+    const dir=V(0,0,-1).applyQuaternion(a.hand.quaternion),trigger=h.pressed[0];
+    const buzz=(p,ms)=>{const x=src.gamepad&&src.gamepad.hapticActuators;if(x&&x[0])x[0].pulse(p,ms)};
+    if(weapon==='flame'&&trigger){
+      fire(h.pos.clone().addScaledVector(dir,.6),dir,14,.13,2);buzz(.25,30);
+      if(parts.some(([p,r])=>{const to=p.clone().sub(h.pos),far=to.length();return far<9+r&&to.normalize().dot(dir)>.82}))hurt(16*dt);
+    }
+    if(weapon==='flint'){
+      aim.visible=true;aim.position.copy(h.pos).addScaledVector(dir,3.5);aim.scale.set(1,6,1);aim.quaternion.setFromUnitVectors(V(0,1,0),dir);
+      if(trigger&&time-shotAt>900){
+        shotAt=time;buzz(1,120);fire(h.pos.clone().addScaledVector(dir,.6),dir,30,.1,10);
+        if(parts.some(([p,r])=>{const to=p.clone().sub(h.pos),along=to.dot(dir);return along>0&&along<45&&to.addScaledVector(dir,-along).length()<r}))hurt(18);
+      }
+    }
+    if(weapon==='sword'){
+      const local=h.grip.position,speed=h.was?local.distanceTo(h.was)/Math.max(dt,.001):0;h.was=local.clone();
+      const tip=h.pos.clone().addScaledVector(dir,.9);
+      if(speed>1.2&&time-swingAt>450&&parts.some(([p,r])=>p.distanceTo(tip)<r+1)){swingAt=time;hurt(28);buzz(1,90);fire(tip,V(0,1,0),4,.2,8)}
+    }
+  }
+  if(here||head.distanceTo(V(-125,1,-96))<14){
+    noteTime=.2;note=dragonDead?'Dragon slain! The vault is open':`Dragon ${Math.max(0,Math.ceil(DHP-total))} HP   You ${Math.ceil(php)}`;
+  }
+}
+
+// ---------- lava and volcano around the lair ----------
+camera.far=400;camera.updateProjectionMatrix();
+const lc=document.createElement('canvas');lc.width=lc.height=256;
+{
+  const x=lc.getContext('2d');x.fillStyle='#ff6a00';x.fillRect(0,0,256,256);
+  for(let i=0;i<90;i++){x.fillStyle=['#ffb000','#ff3b00','#ffd23b'][i%3];x.beginPath();x.arc(rnd(0,256),rnd(0,256),rnd(3,14),0,7);x.fill()}
+  for(let i=0;i<75;i++){x.fillStyle=['#2a1612','#3a1f18','#1c0f0d'][i%3];const cx=rnd(12,244),cy=rnd(12,244),r=rnd(9,24);x.beginPath();for(let k=0;k<7;k++){const a=k*.9,d=r*rnd(.6,1.2);x[k?'lineTo':'moveTo'](cx+Math.cos(a)*d,cy+Math.sin(a)*d)}x.fill()}
+}
+const lavaTex=new THREE.CanvasTexture(lc);lavaTex.wrapS=lavaTex.wrapT=THREE.RepeatWrapping;lavaTex.repeat.set(4,4);
+const lavaMat=new THREE.MeshBasicMaterial({map:lavaTex});
+const flat=(x,z,w,d,y)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),lavaMat);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);scene.add(m)};
+flat(-124.75,-124.75,49,49,.03);flat(-125,-95,10,9,.035);
+// glowing cracks on the lair walls
+const glowMat=new THREE.MeshBasicMaterial({color:0xff5a00,fog:false});
+for(let i=0;i<22;i++){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(rnd(.15,.4),rnd(2,7),.08),glowMat),u=rnd(-147,-131);
+  if(i%2){m.position.set(i%4===1?u:rnd(-119,-102),rnd(2,10),-99.45);m.rotation.z=rnd(-.5,.5)}
+  else{m.position.set(-99.45,rnd(2,10),rnd(-147,-103));m.rotation.y=Math.PI/2;m.rotation.z=rnd(-.5,.5)}
+  scene.add(m);
+}
+// the volcano, behind the corner and visible from far away
+const VX=-170,VZ=-170,rock=new THREE.MeshLambertMaterial({color:0x2e211d,fog:false});
+const cone1=new THREE.Mesh(new THREE.CylinderGeometry(6,28,44,14,1,true),rock);cone1.position.set(VX,22,VZ);scene.add(cone1);
+const crater=new THREE.Mesh(new THREE.CircleGeometry(6,14),glowMat);crater.rotation.x=-Math.PI/2;crater.position.set(VX,43,VZ);scene.add(crater);
+for(let i=0;i<7;i++){ // lava streams down the slope
+  const a=i/7*Math.PI*2,top=V(VX+Math.cos(a)*6.3,44,VZ+Math.sin(a)*6.3),low=rnd(8,26),r=28-low/2+.4,end=V(VX+Math.cos(a)*r,low,VZ+Math.sin(a)*r),d=end.clone().sub(top);
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(.7,1.1,1,6),glowMat);m.position.copy(top).addScaledVector(d,.5);m.scale.y=d.length();m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());scene.add(m);
+}
+const geysers=[[-112,-104],[-104,-118],[-132,-104],[-104,-138],[-136,-124]];
+const embers=Array.from({length:110},(_,i)=>{
+  const m=new THREE.Mesh(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color:[0xff3b00,0xff8c00,0xffd000][i%3],fog:false}));scene.add(m);
+  return{m,v:V(),life:Math.random()*2,big:i<60,g:geysers[i%5]};
+});
+const smoke=Array.from({length:8},(_,i)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({color:0x2a2424,transparent:true,opacity:.5,fog:false}));scene.add(m);return{m,t:i/8}});
+function lavaFx(dt){
+  lavaTex.offset.x+=dt*.012;lavaTex.offset.y+=dt*.007;
+  for(const e of embers){
+    if((e.life-=dt)<=0){
+      e.life=e.big?1.5+Math.random()*2:.6+Math.random();
+      if(e.big){e.m.position.set(VX+Math.random()*6-3,44,VZ+Math.random()*6-3);e.v.set(Math.random()*14-7,12+Math.random()*16,Math.random()*14-7)}
+      else{e.m.position.set(e.g[0],.2,e.g[1]);e.v.set(Math.random()*2-1,5+Math.random()*6,Math.random()*2-1)}
+    }
+    e.v.y-=9.8*dt;e.m.position.addScaledVector(e.v,dt);e.m.scale.setScalar((e.big?1.3:.22)*Math.min(1,e.life));
+  }
+  for(const p of smoke){p.t=(p.t+dt*.08)%1;p.m.position.set(VX+p.t*14,48+p.t*34,VZ+p.t*6);p.m.scale.setScalar(4+p.t*10)}
+}
+
 function frameLoop(time,frame){
   const dt=Math.min((time-last)/1000||0,.033);last=time;
   const pose=frame&&frame.getViewerPose(renderer.xr.getReferenceSpace());
@@ -1111,7 +1321,7 @@ function frameLoop(time,frame){
   online(time,head,Math.atan2(-f.x,-f.z));
   btm(dt);ripping(dt,head);
   if(!(dying>0))bots.forEach(b=>stride(b,dt));others.forEach(o=>stride(o.body,dt));
-  updateGore(dt);mine(dt,head);
+  updateGore(dt);mine(dt,head);dragonFight(dt,head,time);lavaFx(dt);
 
   hud.say(over||(mode==='lobby'?(tap>0?btmText:'Touch a sign with your hand'):
     mode==='monster'?btmText:
