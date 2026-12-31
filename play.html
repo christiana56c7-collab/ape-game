@@ -365,7 +365,7 @@ let save={coins:0,xp:0,pick:1};
 try{Object.assign(save,JSON.parse(localStorage.getItem('apemine')))}catch(e){}
 const store=()=>{try{localStorage.setItem('apemine',JSON.stringify(save))}catch(e){}};
 const level=()=>1+(save.levels||0);
-const kinds=[['Stone',0x8d8d8d,5],['Copper',0xc7733a,12],['Gold',0xffd21f,30],['Diamond',0x55e6ff,70],['Void Crystal',0x8b2cff,160],['Ruby',0xff1744,260],['Moonstone',0xeaf6ff,420],['Lava Ore',0xff6a00,700],['Uranium',0x39ff14,450],['Pink Diamond',0xff5fd2,900],['Star Ore',0xfff27a,1600],['Black Opal',0x1de9b6,2800],['Dragon Stone',0xff2d00,4500]];
+const kinds=[['Stone',0x8d8d8d,5],['Copper',0xc7733a,12],['Gold',0xffd21f,30],['Diamond',0x55e6ff,70],['Void Crystal',0x8b2cff,160],['Ruby',0xff1744,260],['Moonstone',0xeaf6ff,420],['Lava Ore',0xff6a00,700],['Uranium',0x39ff14,450],['Pink Diamond',0xff5fd2,900],['Star Ore',0xfff27a,1600],['Black Opal',0x1de9b6,2800],['Dragon Stone',0xff2d00,4500],['Magma Ore',0xff1a1a,50000]];
 const ores=[];
 const picks=[{name:'Stone',color:0x8d8d8d,taps:5},{name:'Iron',color:0xe8e8f0,taps:3,cost:100},{name:'Emerald',color:0x17d96b,taps:1,cost:300},{name:'Ruby',color:0xff2244,taps:1,cost:600,mult:1.5},{name:'Sapphire',color:0x2255ff,taps:1,cost:1000,mult:2},{name:'Gold',color:0xffd21f,taps:1,cost:1800,mult:2.5},{name:'Amethyst',color:0xb05cff,taps:1,cost:3000,mult:3},{name:'Diamond',color:0x7df3ff,taps:1,cost:5000,mult:4},{name:'Obsidian',color:0x2a1840,taps:1,cost:8000,mult:5},{name:'Lava',color:0xff6a00,taps:1,cost:12000,mult:6},{name:'Ice',color:0xd8f6ff,taps:1,cost:18000,mult:8},{name:'Void',color:0x6a00c8,taps:1,cost:30000,mult:10},{name:'Galaxy',color:0xff4fd8,taps:1,cost:50000,mult:15},{name:'Dragon',color:0xd10000,taps:1,cost:100000,mult:22},{name:'Celestial',color:0xfff7c2,taps:1,cost:125000,mult:30}];
 save.pick=Math.min(save.pick,picks.length);
@@ -379,10 +379,8 @@ for(let i=0;i<12;i++){
   const t=8+i%3,m=new THREE.Mesh(new THREE.OctahedronGeometry(.45),new THREE.MeshBasicMaterial({color:kinds[t][1]}));scene.add(m);
   ores.push({m,tier:t+1,home:V(-26.6+(i%6)*8.8,.7,i<6?-28:-36),v:V()});
 }
-[[-148,-148],[-145,-148],[-148,-145],[-142.5,-148]].forEach(([x,z],i)=>{
-  const t=11+i%2,m=new THREE.Mesh(new THREE.IcosahedronGeometry(.48),new THREE.MeshBasicMaterial({color:kinds[t][1]}));scene.add(m);
-  ores.push({m,tier:t+1,home:V(x,.7,z),v:V(),secret:true});
-});
+const redOre={m:new THREE.Mesh(new THREE.IcosahedronGeometry(.45),new THREE.MeshBasicMaterial({color:0xff1a1a})),tier:14,home:V(-134,1.6,-96),v:V(),magma:true};
+scene.add(redOre.m);ores.push(redOre);save.magma=save.magma||0;
 // backpacks
 const packs=[{name:'Small bag',cost:5000,cap:20,color:0x8a5a32},{name:'Big bag',cost:15000,cap:50,color:0x2b62c9},{name:'Giant bag',cost:20000,cap:70,color:0x8b2cff}];
 const bagStalls=packs.map((p,i)=>{
@@ -448,7 +446,7 @@ function mine(dt,head){
     }
     if(grab&&!h.held){
       const got=ores.find(o=>o.loose&&!o.holder&&!o.back&&o.m.position.distanceTo(h.pos)<.45)||null;
-      if(got&&save.load<room()){
+      if(got&&!got.magma&&save.load<room()){
         save.load++;save.loadValue+=kinds[got.tier-1][2];store();tell(`Bag ${save.load}/${room()} (${kinds[got.tier-1][0]})`);
         got.back=got.secret?1e9:15;if(got.secret)got.taken=dragonGen;got.loose=false;got.m.visible=false;
       }else if(got){h.held=got;got.holder=h}
@@ -491,8 +489,8 @@ function mine(dt,head){
     }
     const p=o.m.position;
     if(p.y<1.8&&gens.some(g=>Math.hypot(p.x-g.position.x,p.z-g.position.z)<.85)){
-      const k=kinds[o.tier-1];const pay=Math.round(k[2]*(picks[save.pick-1].mult||1));save.coins+=pay;save.xp+=pay*2;store();
-      tell(`+${pay} coins (${k[0]})`);o.back=o.secret?1e9:15;if(o.secret)o.taken=dragonGen;o.loose=false;o.m.visible=false;
+      const k=kinds[o.tier-1];const pay=Math.round(k[2]*(o.magma?1:picks[save.pick-1].mult||1));if(o.magma)save.redOre=false;save.coins+=pay;save.xp+=pay*2;store();
+      tell(`+${pay} coins (${k[0]})`);o.back=o.secret||o.magma?1e9:15;if(o.secret)o.taken=dragonGen;o.loose=false;o.m.visible=false;
     }
   }
 }
@@ -607,7 +605,7 @@ function online(time,head,yawQ){
       const u=b.userData,h=held&&held.obj===b&&hands.find(h=>h.pull);
       return{i:u.i,t:u.touch,p:b.position.toArray(),q:b.quaternion.toArray(),r:u.ripped,gone:u.gone>0,s:h?[h.pull.userData.name,h.pos.toArray()]:null};
     }):null;
-    const drg=mode==='regular'?{gen:dragonGen,dmg:myDmg,dead:dragonDead,at:[dragon.position.x,dragon.position.z,dragon.rotation.y,dClock]}:null;
+    const drg=mode==='regular'?{gen:dragonGen,dmg:myDmg,dead:dragonDead,at:[dragon.position.x,dragon.position.z,dragon.rotation.y,dClock,aimX,aimZ]}:null;
     const msg={id:peer.id,drg,hq:headQ,voteMap,count:isHost()?count:null,dum,torn,life:myLife,since,busy:!!over,mon:mode==='regular'&&bots[0]&&!over?[bots[0].position.x,bots[0].position.z,bots[0].rotation.y,bots[0].userData.wait]:null,mined,pick:save.pick,pq:rh?rh.grip.getWorldQuaternion(new THREE.Quaternion()).toArray():null,lost:myLost,grab:held&&held.id?{id:held.id,at:held.hand.pos.toArray()}:null,vote,out,round:isHost()?hostRound:null,lash:lash>0,ram:form==='wendigo'&&boost>0,name:set.name,color:set.color,form,mode,h:head.toArray(),l:hands[0].pos.toArray(),r:hands[1].pos.toArray(),yaw:yawQ};
     conns.forEach(c=>{if(c.open)c.send(msg)});
   }
@@ -927,16 +925,13 @@ function ripping(dt,head){
 
 // ---------- the dragon's lair (far left corner) ----------
 let inLair=p=>p.x<-100&&p.z<-100;
-const DHP=600;
+const DHP=750;
+let lives=3,lockout=0;
 let dragonGen=0,myDmg=0,dragonDead=false,deadTime=0,dClock=0,weapon='',php=100,hurtAt=0,shotAt=0,swingAt=0,gateShut=true;
 box(-139.5,8,-100,21,16,1,0x3a2f36);box(-110.5,8,-100,21,16,1,0x3a2f36);box(-100,8,-125,1,16,50,0x3a2f36);
 box(-125,13,-100,8,6,1,0x3a2f36);
 const lairSign=sign(7,1.1);lairSign.position.set(-125,8.5,-99.4);lairSign.say("DRAGON'S LAIR",'#7a0f0f');scene.add(lairSign);
 const pillars=[[-117,-117],[-117,-134],[-134,-117],[-121,-108]].map(([x,z])=>box(x,3,z,2.5,6,2.5,0x4a3b42));
-// vault: roofed, one gate
-box(-147.75,2.75,-140,3.5,5.5,1,0x2b2228);box(-141.25,2.75,-140,3.5,5.5,1,0x2b2228);box(-140,2.75,-144.75,1,5.5,10.5,0x2b2228);box(-144.75,5.8,-144.75,10.5,.6,10.5,0x2b2228);
-const gate=box(-144.5,2.75,-140,3,5.5,1,0x8a1c1c);
-const vaultSign=sign(3,.6);vaultSign.position.set(-144.5,4.2,-139.4);scene.add(vaultSign);
 // the dragon
 const dragon=new THREE.Group();scene.add(dragon);
 const dBits={};
@@ -991,23 +986,37 @@ function fire(from,dir,speed,size,n){
 }
 const inBlock=(p,s)=>p.x>s.min.x&&p.x<s.max.x&&p.y>s.min.y&&p.y<s.max.y&&p.z>s.min.z&&p.z<s.max.z;
 const covered=(a,b)=>[.2,.35,.5,.65,.8,.92].some(k=>{const p=a.clone().lerp(b,k);return pillars.some(s=>inBlock(p,s))});
-function setGate(shut){
-  if(shut===gateShut)return;gateShut=shut;gate.m.visible=shut;
-  if(shut)solids.push(gate);else solids.splice(solids.indexOf(gate),1);
-}
 function newDragon(n){
-  dragonGen=n;myDmg=0;dragonDead=false;deadTime=0;dClock=0;dragon.position.copy(home);
+  dragonGen=n;lastHit=-1;aimCyc=-1;myDmg=0;lives=3;lockout=0;dragonDead=false;deadTime=0;dClock=0;dragon.position.copy(home);
   ores.forEach(o=>{if(o.secret&&o.taken!==n)resetOre(o)});
 }
+let aimX=-125,aimZ=-125,aimCyc=-1,lastHit=-1;
+const CIRCLE=3.2,warnMat=c=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.6,depthWrite:false});
+const zone=new THREE.Group(),zoneDisc=new THREE.Mesh(new THREE.CircleGeometry(CIRCLE,32),warnMat(0xff0000)),zoneRim=new THREE.Mesh(new THREE.RingGeometry(CIRCLE-.2,CIRCLE,32),new THREE.MeshBasicMaterial({color:0xffffff}));
+for(const m of[zoneDisc,zoneRim]){m.rotation.x=-Math.PI/2;zone.add(m)}zoneRim.position.y=.01;zone.visible=false;scene.add(zone);
+const cracks=new THREE.Group(),crackGlow=warnMat(0xff2000),crackDark=new THREE.MeshBasicMaterial({color:0x050202});
+for(let i=0;i<6;i++){
+  const arm=new THREE.Group();arm.rotation.y=i*Math.PI/3;cracks.add(arm);
+  const glow=new THREE.Mesh(new THREE.PlaneGeometry(1.6,16),crackGlow);glow.rotation.x=-Math.PI/2;glow.position.set(0,0,9);arm.add(glow);
+  for(let j=0;j<8;j++){const bit=new THREE.Mesh(new THREE.BoxGeometry(.14,.02,2.2),crackDark);bit.position.set(j%2?.25:-.25,.02,2+j*2);bit.rotation.y=j%2?-.22:.22;arm.add(bit)}
+}
+cracks.visible=false;scene.add(cracks);
+// is this spot on one of the six cracks
+const onCrack=(p,c)=>{const x=p.x-c.x,z=p.z-c.z;for(let i=0;i<6;i++){const a=c.rotation.y+i*Math.PI/3,along=x*Math.sin(a)+z*Math.cos(a),side=x*Math.cos(a)-z*Math.sin(a);if(along>1&&along<17&&Math.abs(side)<.85)return true}return false};
+
 function dragonFight(dt,head,time){
   const on=mode==='regular';
-  dragon.visible=on&&!dragonDead;aim.visible=false;
+  dragon.visible=on&&!dragonDead;aim.visible=false;zone.visible=cracks.visible=false;
   armory.forEach(a=>{a.m.visible=a.t.visible=on;a.hand.visible=false});
   for(const p of sparks){
     if(p.life<=0)continue;p.life-=dt;p.m.position.addScaledVector(p.v,dt);p.m.scale.setScalar(p.size*(1.6-p.life*2));
     if(p.life<=0)p.m.visible=false;
   }
   if(!on){weapon='';php=100;return}
+  if(lockout>0){
+    lockout-=dt;if(inLair(head))goTo(0,-10);
+    if(lockout<=0){lives=3;tell('You have 3 lives again')}
+  }
   // share one dragon with everyone on the code
   const friends=[...others].filter(([id,o])=>o.d.mode==='regular'&&o.d.drg&&Number.isFinite(o.d.drg.gen));
   const newest=Math.max(dragonGen,...friends.map(f=>f[1].d.drg.gen));
@@ -1015,45 +1024,66 @@ function dragonFight(dt,head,time){
   const same=friends.filter(f=>f[1].d.drg.gen===dragonGen);
   const total=myDmg+same.reduce((n,f)=>n+(Number(f[1].d.drg.dmg)||0),0);
   if(!dragonDead&&(total>=DHP||same.some(f=>f[1].d.drg.dead))){
-    dragonDead=true;deadTime=0;splat(dragon.position.clone().add(V(0,3,0)));splat(dragon.position.clone().add(V(1,2,1)));scream();
+    dragonDead=true;deadTime=0;
+    if(myDmg>0){save.magma++;store();tell(`Dragon slain! +1 magma coin (${save.magma})`)}splat(dragon.position.clone().add(V(0,3,0)));splat(dragon.position.clone().add(V(1,2,1)));scream();
   }
-  if(dragonDead&&(deadTime+=dt)>180)newDragon(dragonGen+1);
-  setGate(!dragonDead);
-  vaultSign.say(dragonDead?'VAULT OPEN':'LOCKED: slay the dragon',dragonDead?'#1f6b3a':'#7a0f0f');
+  if(dragonDead&&(deadTime+=dt)>90)newDragon(dragonGen+1);
   ores.forEach(o=>{if(o.secret&&o.taken===dragonGen){o.back=1e9;o.m.visible=false}});
   const here=inLair(head);
   if(!dragonDead){
     // whoever has been in Regular longest moves it
     const me=peer&&peer.id,lead=same.filter(([id,o])=>o.d.since<since||o.d.since===since&&id<me).sort((a,b)=>a[1].d.since-b[1].d.since)[0];
-    const m=lead&&lead[1].d.drg.at;
-    if(Array.isArray(m)&&m.every(Number.isFinite)){
-      dragon.position.x+=(m[0]-dragon.position.x)*.25;dragon.position.z+=(m[1]-dragon.position.z)*.25;dragon.rotation.y=m[2];dClock=m[3];
-    }else{
-      const prey=[head,...same.map(f=>V().fromArray(f[1].d.h))].filter(p=>inLair(p)).sort((a,b)=>a.distanceTo(dragon.position)-b.distanceTo(dragon.position))[0];
-      if(prey){
-        dClock+=dt;
-        const go=V(prey.x-dragon.position.x,0,prey.z-dragon.position.z),far=go.length();go.normalize();
+    const m=lead&&lead[1].d.drg.at,players=[head,...same.map(f=>V().fromArray(f[1].d.h))].filter(p=>inLair(p));
+    if(Array.isArray(m)&&m.length>=6&&m.every(Number.isFinite)){
+      dragon.position.x+=(m[0]-dragon.position.x)*.25;dragon.position.z+=(m[1]-dragon.position.z)*.25;dragon.rotation.y=m[2];dClock=m[3];aimX=m[4];aimZ=m[5];
+    }else if(players.length){
+      dClock+=dt;
+      const prey=[...players].sort((a,b)=>a.distanceTo(dragon.position)-b.distanceTo(dragon.position))[0],go=V(prey.x-dragon.position.x,0,prey.z-dragon.position.z),far=go.length();go.normalize();
+      const cyc=Math.floor(dClock/6.5);
+      if(dClock%6.5<2){ // walk between attacks, stand still while attacking
         dragon.rotation.y=Math.atan2(go.x,go.z);
         if(far>7)dragon.position.addScaledVector(go,2.6*dt);
         dragon.position.x=THREE.MathUtils.clamp(dragon.position.x,-134,-107);dragon.position.z=THREE.MathUtils.clamp(dragon.position.z,-134,-107);
+        aimCyc=-1;
+      }else if(aimCyc!==cyc){ // lock the red circle where someone is standing
+        aimCyc=cyc;const t=players[Math.floor(cyc/2)%players.length];aimX=t.x;aimZ=t.z;
+        dragon.rotation.y=Math.atan2(t.x-dragon.position.x,t.z-dragon.position.z);
       }
     }
-    const phase=dClock%6,warn=phase>3.4&&phase<4.4,breathing=phase>=4.4;
+    const cyc=Math.floor(dClock/6.5),phase=dClock%6.5,pound=cyc%2===1,warn=phase>=2&&phase<4.5,strike=phase>=4.5&&phase<5.3;
     dBits.wings.forEach((w,i)=>w.rotation.z=(i?1:-1)*Math.sin(time/(warn?90:300))*.35);
-    dBits.jaw.rotation.x=breathing?.7:warn?.35:.1;
-    dBits.glow.visible=warn||breathing;dBits.glow.scale.setScalar(warn?.2+(phase-3.4)*.35:.45);
-    dragon.updateMatrixWorld(true);
-    const mouth=dBits.head.localToWorld(V(0,-.3,1.6)),ahead=V(Math.sin(dragon.rotation.y),0,Math.cos(dragon.rotation.y));
-    if(breathing){
-      const dir=ahead.clone().setY(-.33).normalize();fire(mouth,dir,17,.3,3);
-      const to=head.clone().sub(mouth),far=to.length();
-      if(here&&far<14&&to.normalize().dot(dir)>.83&&!covered(mouth,head)){php-=38*dt;hurtAt=time}
+    dBits.jaw.rotation.x=!pound&&strike?.7:warn?.35:.1;
+    dBits.glow.visible=!pound&&(warn||strike);dBits.glow.scale.setScalar(warn?.15+(phase-2)*.15:.45);
+    dragon.position.y=pound&&warn?Math.max(0,phase-3)*1.6:0; // rears up, then slams
+    const blink=.35+.35*Math.abs(Math.sin(time/(phase>3.6?60:160)));
+    if(warn||strike){
+      if(pound){
+        cracks.visible=true;cracks.position.set(dragon.position.x,.06,dragon.position.z);cracks.rotation.y=(cyc*.7)%(Math.PI/3);
+        crackGlow.color.set(strike?0xffd000:0xff2000);crackGlow.opacity=strike?.95:blink;
+      }else{
+        zone.visible=true;zone.position.set(aimX,.07,aimZ);zoneDisc.material.opacity=strike?.85:blink;
+      }
     }
-    if(here&&time-hurtAt>900&&head.distanceTo(mouth)<2.6){php-=34;hurtAt=time;scream()}
+    dragon.updateMatrixWorld(true);
+    if(!pound&&strike){
+      const mouth=dBits.head.localToWorld(V(0,-.3,1.6)),dir=V(aimX-mouth.x,-mouth.y,aimZ-mouth.z).normalize();
+      fire(mouth,dir,22,.4,4);fire(V(aimX+(Math.random()-.5)*4,.2,aimZ+(Math.random()-.5)*4),V(0,1,0),6,.4,2);
+    }
+    if(strike&&lastHit!==cyc){
+      lastHit=cyc;
+      if(pound){
+        for(let i=0;i<30;i++){const a=cracks.rotation.y+(i%6)*Math.PI/3,d=2+Math.random()*13;fire(V(cracks.position.x+Math.sin(a)*d,.1,cracks.position.z+Math.cos(a)*d),V(0,1,0),5,.25,1)}
+        if(here){corrupt(.5,time);if(onCrack(head,cracks)){php-=50;hurtAt=time;scream()}}
+      }else if(here&&Math.hypot(head.x-aimX,head.z-aimZ)<CIRCLE){php=0;hurtAt=time;scream()}
+    }
   }
   if(time-hurtAt>5000)php=Math.min(100,php+15*dt);
   if(here&&time-hurtAt<200)corrupt(.7,time);
-  if(php<=0){php=100;weapon='';goTo(-125,-94);tell('The dragon roasted you!')}
+  if(php<=0){
+    php=100;weapon='';lives--;
+    if(lives>0){goTo(-125,-94);tell(`Roasted! ${lives} lives left`)}
+    else{myDmg=0;lockout=60;goTo(0,-10);tell('Out of lives! Try again in 60s')}
+  }
   // weapons
   const parts=[[dBits.head.getWorldPosition(V()),1.5],[dragon.position.clone().add(V(0,2.6,0)),2.2]];
   const hurt=n=>{myDmg+=n};
@@ -1083,7 +1113,7 @@ function dragonFight(dt,head,time){
     }
   }
   if(here||head.distanceTo(V(-125,1,-96))<14){
-    noteTime=.2;note=dragonDead?'Dragon slain! The vault is open':`Dragon ${Math.max(0,Math.ceil(DHP-total))} HP   You ${Math.ceil(php)}`;
+    noteTime=.2;note=dragonDead?`Dragon slain! Magma coins: ${save.magma}`:`Dragon ${Math.max(0,Math.ceil(DHP-total))} HP   You ${Math.ceil(php)}   Lives ${lives}`;
   }
 }
 
@@ -1145,7 +1175,7 @@ const buttonsAt=[[-130.2,-99.25],[-130.2,-100.75]].map(([x,z])=>{
 });
 const doorSign=sign(1.8,.35);doorSign.position.set(-130.6,2,-99.2);doorSign.say('PRESS TO OPEN','#7a0f0f');scene.add(doorSign);
 function bunker(dt,head){
-  if(doorOpen<=0&&buttonsAt.some(k=>hands.some(h=>h.pos.distanceTo(k.position)<.6))){doorOpen=15;scream()}
+  if(doorOpen<=0&&!(lockout>0)&&buttonsAt.some(k=>hands.some(h=>h.pos.distanceTo(k.position)<.6))){doorOpen=15;scream()}
   if(doorOpen>0){
     doorOpen-=dt;
     if(Math.abs(head.x+125)<6&&Math.abs(head.z+100)<4)doorOpen=Math.max(doorOpen,2); // never close on a player
@@ -1154,6 +1184,36 @@ function bunker(dt,head){
   if(shut!==doorShut){doorShut=shut;if(shut)solids.push(door);else solids.splice(solids.indexOf(door),1)}
   door.m.position.y=THREE.MathUtils.clamp(door.m.position.y+(shut?-6:6)*dt,5,14.5);
   buttonsAt.forEach(k=>k.material.color.set(shut?0xff2020:0x20ff50));
+}
+
+// ---------- magma shop ----------
+box(-134,.35,-96,1.6,.7,.8,0x4a1410);
+const mStall=sign(1.1,.3);mStall.position.set(-134,.95,-95.55);scene.add(mStall);
+const mMenu=[2,1.62,1.28].map((y,i)=>{const m=sign(1.5,i?.3:.34);m.position.set(-134,y,-95.7);scene.add(m);return m});
+const mTitle=sign(2.2,.55);mTitle.position.set(-134,2.5,-95.7);scene.add(mTitle);
+let menuOpen=false,menuWait=0;
+function magmaShop(dt,head){
+  const on=mode==='regular',r=redOre;menuWait-=dt;
+  if(!on||Math.hypot(head.x+134,head.z+96)>5)menuOpen=false;
+  mStall.visible=mTitle.visible=on;mMenu.forEach(m=>m.visible=menuOpen);
+  if(save.redOre&&on){
+    if(!r.loose){r.back=0;r.loose=true;r.holder=null;r.m.scale.setScalar(1);r.m.position.copy(r.home);r.v.set(0,1,0);r.m.visible=true}
+  }else{r.back=1e9;r.loose=false;r.m.visible=false}
+  if(!on)return;
+  const touch=m=>hands.some(h=>Math.abs(h.pos.x-m.position.x)<m.geometry.parameters.width/2&&Math.abs(h.pos.y-m.position.y)<.15&&Math.abs(h.pos.z-m.position.z)<.2);
+  mStall.say('MAGMA SHOP: touch','#a3210f');mTitle.visible=!menuOpen;mTitle.say('MAGMA SHOP','#c43a0c');
+  mMenu[0].say(`Your magma coins: ${save.magma}`,'#222');
+  mMenu[1].say(save.redOre?'Sell your Magma Ore first':'Trade 10 coins: 1 Magma Ore','#a3210f');
+  mMenu[2].say('Close','#444');
+  if(menuWait>0)return;
+  if(!menuOpen){if(touch(mStall)){menuOpen=true;menuWait=.8}return}
+  if(touch(mMenu[2])){menuOpen=false;menuWait=.8}
+  else if(touch(mMenu[1])){
+    menuWait=1;
+    if(save.redOre)tell('Put your Magma Ore in a Generator');
+    else if(save.magma<10)tell(`You need ${10-save.magma} more magma coins`);
+    else{save.magma-=10;save.redOre=true;store();menuOpen=false;tell('Magma Ore! Take it to the Generator')}
+  }
 }
 
 function frameLoop(time,frame){
@@ -1343,11 +1403,11 @@ function frameLoop(time,frame){
   online(time,head,Math.atan2(-f.x,-f.z));
   btm(dt);ripping(dt,head);
   if(!(dying>0))bots.forEach(b=>stride(b,dt));others.forEach(o=>stride(o.body,dt));
-  updateGore(dt);mine(dt,head);dragonFight(dt,head,time);lavaFx(dt);bunker(dt,head);
+  updateGore(dt);mine(dt,head);dragonFight(dt,head,time);lavaFx(dt);bunker(dt,head);magmaShop(dt,head);
 
   hud.say(over||(mode==='lobby'?(tap>0?btmText:'Touch a sign with your hand'):
     mode==='monster'?btmText:
-    mode==='regular'?(noteTime>0?note:`Coins ${save.coins}  Level ${level()}  ${picks[save.pick-1].name} pickaxe${save.bag?`  Bag ${save.load}/${room()}`:''}`):
+    mode==='regular'?(noteTime>0?note:`Coins ${save.coins}  Magma ${save.magma}  Level ${level()}  ${picks[save.pick-1].name} pickaxe${save.bag?`  Bag ${save.load}/${room()}`:''}`):
     form==='silbon'||form==='krampus'?'Hold right trigger to grab, other grip to rip':form==='gremlin'?'Grip to grab, other grip to rip':form==='wendigo'?'Trigger: boost. Grip to grab and rip':'Touch a pad to be a monster'));
   monsterCam(time);
   renderer.render(scene,camera);
