@@ -40,6 +40,9 @@ box(0,-1,0,44,2,44,0x4f9d4a);
 });
 [[-3,-7,1],[5,2,.7],[-6,4,1.4],[4,-10,1.8]].forEach(([x,z,h])=>box(x,h/2,z,2,h,2,0x9aa0a6));
 
+// cave with the mine
+box(0,4.3,-18.5,24,.6,7,0x4a4440);box(-12,2,-18.5,1,4,7,0x55504a);box(12,2,-18.5,1,4,7,0x55504a);
+
 function ape(color){
   const g=new THREE.Group(),m=mat(color);
   const add=(geo,x,y,z,mm=m)=>{const o=new THREE.Mesh(geo,mm);o.position.set(x,y,z);g.add(o)};
@@ -48,6 +51,22 @@ function ape(color){
   add(new THREE.BoxGeometry(.24,.14,.1),0,.42,.2,mat(0xd8b08c));
   [-.45,.45].forEach(x=>add(new THREE.BoxGeometry(.16,.65,.16),x,-.1,0));
   scene.add(g);return g;
+}
+
+const gore=[],bit=new THREE.BoxGeometry(1,1,1),reds=[mat(0xb00012),mat(0x70000a),mat(0xd8243a)];
+function splat(p){
+  for(let i=0;i<45;i++){
+    const m=new THREE.Mesh(bit,reds[i%3]),size=i<8?.18:.07;
+    m.scale.setScalar(size);m.position.copy(p);scene.add(m);
+    gore.push({m,size,v:V(Math.random()*5-2.5,Math.random()*4+1,Math.random()*5-2.5)});
+  }
+}
+function updateGore(dt){
+  for(const g of gore){
+    if(!g.v)continue;
+    g.v.y-=9.8*dt;g.m.position.addScaledVector(g.v,dt);
+    if(g.m.position.y<.02){g.m.position.y=.02;g.m.scale.set(g.size*2.5,.02,g.size*2.5);g.v=null}
+  }
 }
 
 // text signs
@@ -80,17 +99,19 @@ const hands=[0,1].map(i=>{
 let mode='lobby',bots=[],blocks=[],vel=V(),timer=0,over='',fly=false,cool=0,turned=false,last=0;
 
 function start(m){
-  mode=m;over='';timer=90;fly=false;cool=1;vel.set(0,0,0);
+  mode=m;over='';scene.background.set(0x8fd3ff);timer=90;fly=false;cool=1;vel.set(0,0,0);
   bots.forEach(b=>scene.remove(b));bots=[];
   blocks.forEach(b=>{scene.remove(b.m);solids.splice(solids.indexOf(b),1)});blocks=[];
   rig.position.set(0,0,m==='lobby'?6:8);rig.rotation.set(0,0,0);
   hands.forEach(h=>h.anchor=null);
+  gore.forEach(g=>scene.remove(g.m));gore.length=0;
   buttons.forEach(b=>b.s.visible=m==='lobby');
+  hands.forEach(h=>h.held=null);ores.forEach(resetOre);noteTime=0;
   const n=m==='monster'?4:m==='regular'?1:0;
   for(let i=0;i<n;i++){
     const b=ape(m==='regular'?0xc22f3d:0x8b5a2b);
     b.position.set(-9+i*6,.5,-9);if(m==='regular')b.position.set(0,.5,-14);
-    b.userData.wait=5;bots.push(b);
+    b.userData.wait=m==='regular'?30:5;bots.push(b);
   }
 }
 
@@ -118,6 +139,81 @@ function contact(p,prev){
     const point=p.clone();point[best.a]=best.val;
     const n=V();n[best.a]=best.sg;
     return{point,n};
+  }
+}
+
+// mining and money
+let save={coins:0,xp:0,pick:1};
+try{Object.assign(save,JSON.parse(localStorage.getItem('apemine')))}catch(e){}
+const store=()=>{try{localStorage.setItem('apemine',JSON.stringify(save))}catch(e){}};
+save.pick=Math.min(save.pick,3);
+const level=()=>1+Math.floor(save.xp/100);
+const kinds=[['Stone',0x8d8d8d,5],['Copper',0xc7733a,12],['Gold',0xffd21f,30],['Diamond',0x55e6ff,70],['Void Crystal',0x8b2cff,160]];
+const ores=[];
+const picks=[{name:'Stone',color:0x8d8d8d,taps:5},{name:'Iron',color:0xe8e8f0,taps:3,cost:100},{name:'Emerald',color:0x17d96b,taps:1,cost:300}];
+for(let i=0;i<10;i++){
+  const m=new THREE.Mesh(new THREE.DodecahedronGeometry(.4),mat(kinds[i>>1][1]));scene.add(m);
+  ores.push({m,tier:1+(i>>1),home:V(-9.9+i*2.2,.7,-19.5),v:V()});
+}
+function resetOre(o){o.loose=false;o.holder=null;o.back=0;o.hp=0;o.m.scale.setScalar(1);o.m.position.copy(o.home);o.m.visible=mode==='regular'}
+const gen=new THREE.Group();gen.position.set(3,0,5);scene.add(gen);
+const drum=new THREE.Mesh(new THREE.CylinderGeometry(.6,.45,1,16),mat(0x2fbf71));drum.position.y=.5;gen.add(drum);
+const genSign=sign(1.4,.3);genSign.position.set(0,1.8,0);genSign.say('GENERATOR: drop ore here');gen.add(genSign);
+const shop=sign(1.4,.45);shop.position.set(-2.2,1,6);scene.add(shop);
+const pickaxe=new THREE.Group();scene.add(pickaxe);
+const stick=new THREE.Mesh(new THREE.BoxGeometry(.04,.04,.4),mat(0x8a5a32));stick.position.z=-.2;pickaxe.add(stick);
+const blade=new THREE.Mesh(new THREE.BoxGeometry(.05,.36,.06),mat(0x8d8d8d));blade.position.z=-.4;pickaxe.add(blade);
+let note='',noteTime=0,swing=0;
+const tell=t=>{note=t;noteTime=2.5};
+
+function mine(dt){
+  const on=mode==='regular';
+  gen.visible=shop.visible=on;pickaxe.visible=false;
+  ores.forEach(o=>o.m.visible=on&&!o.back);
+  if(!on)return;
+  noteTime-=dt;swing-=dt;
+  const next=picks[save.pick],cost=next?next.cost:Infinity;
+  shop.say(next?`Touch: ${next.name} pickaxe (${cost} coins)`:'Best pickaxe owned','#7a4a12');
+  blade.material.color.set(picks[save.pick-1].color);
+  for(const h of hands){
+    const src=h.grip.userData.src;if(!src)continue;
+    const now=h.grip.position.clone(),v=h.last?now.clone().sub(h.last).divideScalar(dt||.014):V();h.last=now;
+    v.applyQuaternion(rig.quaternion);
+    const grab=h.pressed[1];
+    if(src.handedness==='right'){
+      pickaxe.visible=true;pickaxe.position.copy(h.pos);
+      h.grip.getWorldQuaternion(pickaxe.quaternion);
+      for(const o of ores){
+        if(o.loose||o.back||swing>0||v.length()<1||h.pos.distanceTo(o.m.position)>.65)continue;
+        swing=.35;
+        o.hp++;o.m.scale.multiplyScalar(.93);
+        const need=picks[save.pick-1].taps;tell(`Tap ${o.hp} of ${need}`);
+        const hap=src.gamepad&&src.gamepad.hapticActuators&&src.gamepad.hapticActuators[0];if(hap)hap.pulse(1,60);
+        if(o.hp>=need){o.loose=true;o.m.scale.setScalar(.45);o.v.set(0,2,1);tell('Grab it with grip!')}
+      }
+    }
+    if(grab&&!h.held){
+      h.held=ores.find(o=>o.loose&&!o.holder&&!o.back&&o.m.position.distanceTo(h.pos)<.45)||null;
+      if(h.held)h.held.holder=h;
+    }
+    if(h.held){
+      h.held.m.position.copy(h.pos);
+      if(!grab){h.held.v.copy(v).add(vel);h.held.holder=null;h.held=null}
+    }
+    if(next&&swing<=0&&save.coins>=cost&&h.pos.distanceTo(shop.position)<.4){
+      save.coins-=cost;save.pick++;swing=1.5;store();tell(`You got the ${next.name} pickaxe!`);
+    }
+  }
+  for(const o of ores){
+    if(o.back){o.back-=dt;if(o.back<=0)resetOre(o);continue}
+    if(!o.loose||o.holder)continue;
+    o.v.y-=9.8*dt;o.m.position.addScaledVector(o.v,dt);
+    if(o.m.position.y<.18){o.m.position.y=.18;o.v.set(0,0,0)}
+    const p=o.m.position;
+    if(Math.hypot(p.x-gen.position.x,p.z-gen.position.z)<.85&&p.y<1.8){
+      const k=kinds[o.tier-1];save.coins+=k[2];save.xp+=k[2]*2;store();
+      tell(`+${k[2]} coins (${k[0]})`);o.back=15;o.loose=false;o.m.visible=false;
+    }
   }
 }
 
@@ -157,10 +253,10 @@ function frameLoop(time,frame){
   head.copy(rig.localToWorld(local.clone()));
   const move=V();let touching=0;
   for(const h of hands){
-    // arms are 1.4x longer than real ones
-    const lp=h.grip.position.clone().sub(local).multiplyScalar(1.4).add(local);
+    // long arms
+    const lp=h.grip.position.clone().sub(local).multiplyScalar(1.6).add(local);
     h.pos.copy(rig.localToWorld(lp));
-    if(h.anchor&&h.pos.clone().sub(h.anchor).dot(h.n)>.02)h.anchor=null;
+    if(h.anchor&&h.pos.clone().sub(h.anchor).dot(h.n)>.002)h.anchor=null;
     if(!h.anchor){
       const c=contact(h.pos,h.prev);
       if(c){h.anchor=c.point;h.n.copy(c.n);
@@ -173,7 +269,7 @@ function frameLoop(time,frame){
   if(touching){
     move.divideScalar(touching).clampLength(0,.4);
     rig.position.add(move);
-    if(dt)vel.lerp(move.clone().divideScalar(dt).multiplyScalar(1.15).clampLength(0,7.5),.35);
+    if(dt)vel.lerp(move.clone().divideScalar(dt).multiplyScalar(1.5).clampLength(0,9),.5);
   }else if(fly&&mode==='sandbox'){
     const r=hands.find(h=>h.grip.userData.src&&h.grip.userData.src.handedness==='right');
     if(r)vel.lerp(r.pos.clone().sub(head).multiplyScalar(6),.05);
@@ -217,9 +313,9 @@ function frameLoop(time,frame){
       if(mode==='regular'){
         b.userData.wait-=dt;
         if(b.userData.wait<0){
-          b.position.addScaledVector(flat,2.6*dt);
+          b.position.addScaledVector(flat,1.6*dt);
           b.position.y+=THREE.MathUtils.clamp(head.y-.4-b.position.y,-1.5*dt,1.5*dt);
-          if(b.position.distanceTo(head)<.7)over='Caught! You lose';
+          if(b.position.distanceTo(head)<.7){over='You got ripped apart!';splat(head.clone().add(V(0,-.3,0)));scene.background.set(0x5a0008)}
         }
       }else{
         if(dist<8){
@@ -228,19 +324,21 @@ function frameLoop(time,frame){
           b.position.addScaledVector(dir,2.4*dt);
         }
         b.position.y=.5+Math.abs(Math.sin(time/200))*.2;
-        if(hands.some(h=>h.pos.distanceTo(b.position)<.55)){scene.remove(b);bots.splice(bots.indexOf(b),1)}
+        if(hands.some(h=>h.pos.distanceTo(b.position)<.55)){splat(b.position);scene.remove(b);bots.splice(bots.indexOf(b),1)}
       }
       b.lookAt(head.x,b.position.y,head.z);
     }
     if(mode==='monster'){
-      if(!bots.length)over='You tagged them all!';else if(timer<0)over='They got away!';
-    }else if(!over&&timer<0)over='You survived!';
+      if(!bots.length)over='You killed them all!';else if(timer<0)over='They got away!';
+    }
     if(over)cool=4;
   }else if(over&&cool<0)start('lobby');
 
+  updateGore(dt);mine(dt);
+
   hud.say(over||(mode==='lobby'?'Touch a sign with your hand':
-    mode==='monster'?`Tag them: ${bots.length} left   ${Math.ceil(timer)}s`:
-    mode==='regular'?`Run from the red ape!   ${Math.ceil(timer)}s`:
+    mode==='monster'?`Kill them: ${bots.length} left   ${Math.ceil(timer)}s`:
+    mode==='regular'?(noteTime>0?note:`Coins ${save.coins}  Level ${level()}  ${picks[save.pick-1].name} pickaxe`):
     'Trigger: block  Grip: clear  B: fly'));
   renderer.render(scene,camera);
 }
